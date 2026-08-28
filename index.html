@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小阿力的大學校 - 互動闖關遊戲</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load React -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <!-- Load Babel for JSX transpilation in browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #fdfaf6;
+        }
+        /* Hide scrollbar for cleaner look if content fits */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d97706; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #b45309; 
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const SoundEngine = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            play(type) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gainNode = this.ctx.createGain();
+                
+                osc.connect(gainNode);
+                gainNode.connect(this.ctx.destination);
+
+                switch (type) {
+                case 'click':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(300, now + 0.1);
+                    gainNode.gain.setValueAtTime(0.1, now);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                    break;
+                case 'chime':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
+                    gainNode.gain.setValueAtTime(0.1, now);
+                    gainNode.gain.linearRampToValueAtTime(0, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'success':
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
+                    osc.frequency.setValueAtTime(783.99, now + 0.2); // G5
+                    osc.frequency.setValueAtTime(1046.50, now + 0.3); // C6
+                    gainNode.gain.setValueAtTime(0.15, now);
+                    gainNode.gain.linearRampToValueAtTime(0, now + 0.6);
+                    osc.start(now);
+                    osc.stop(now + 0.6);
+                    break;
+                case 'error':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                    gainNode.gain.setValueAtTime(0.1, now);
+                    gainNode.gain.linearRampToValueAtTime(0, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'fly':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(1000, now + 0.3);
+                    gainNode.gain.setValueAtTime(0.1, now);
+                    gainNode.gain.linearRampToValueAtTime(0, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'clap':
+                    const bufferSize = this.ctx.sampleRate * 0.15;
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+                    
+                    const noiseFilter = this.ctx.createBiquadFilter();
+                    noiseFilter.type = 'bandpass';
+                    noiseFilter.frequency.value = 1200;
+                    
+                    const noiseGain = this.ctx.createGain();
+                    noiseGain.gain.setValueAtTime(0.3, now);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    
+                    noise.connect(noiseFilter);
+                    noiseFilter.connect(noiseGain);
+                    noiseGain.connect(this.ctx.destination);
+                    noise.start(now);
+                    break;
+                case 'fanfare':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.setValueAtTime(659.25, now + 0.15); // E5
+                    osc.frequency.setValueAtTime(783.99, now + 0.3); // G5
+                    osc.frequency.setValueAtTime(1046.50, now + 0.45); // C6
+                    gainNode.gain.setValueAtTime(0.1, now);
+                    gainNode.gain.setValueAtTime(0.1, now + 0.45);
+                    gainNode.gain.linearRampToValueAtTime(0, now + 1.0);
+                    osc.start(now);
+                    osc.stop(now + 1.0);
+                    break;
+                default:
+                    break;
+                }
+            }
+        };
+
+        const Title = ({ children }) => <h1 className="text-2xl md:text-3xl font-bold text-amber-800 mb-4 text-center">{children}</h1>;
+        const Instruction = ({ children }) => <p className="text-lg md:text-xl text-slate-700 mb-6 text-center bg-white/50 p-3 rounded-xl shadow-sm">{children}</p>;
+        const Button = ({ onClick, children, className = "", disabled = false }) => (
+            <button
+                onClick={(e) => {
+                    SoundEngine.play('click');
+                    onClick(e);
+                }}
+                disabled={disabled}
+                className={`px-6 py-3 rounded-full font-bold text-lg transition-transform transform hover:scale-105 active:scale-95 shadow-md ${disabled ? 'bg-gray-300 text-gray-500 cursor-not-allowed transform-none' : 'bg-amber-500 text-white hover:bg-amber-600'} ${className}`}
+            >
+                {children}
+            </button>
+        );
+
+        const Level1 = ({ onComplete }) => {
+            const [fed, setFed] = useState([]);
+            const foods = [{ id: 1, icon: '🍞', name: '吐司' }, { id: 2, icon: '🥛', name: '牛奶' }, { id: 3, icon: '🍎', name: '蘋果' }];
+
+            const handleFeed = (id) => {
+                if (!fed.includes(id)) {
+                    SoundEngine.play('click');
+                    setFed([...fed, id]);
+                }
+            };
+
+            useEffect(() => {
+                if (fed.length === foods.length) {
+                    SoundEngine.play('success');
+                    setTimeout(onComplete, 1200);
+                }
+            }, [fed.length, foods.length, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center">
+                    <Title>關卡 1：早餐大挑戰</Title>
+                    <Instruction>小阿力不想吃早餐，請點擊所有健康的食物給他吃，讓他有精神上學！</Instruction>
+                    <div className="flex gap-4 mb-8">
+                        {foods.map(food => (
+                        <div key={food.id} onClick={() => handleFeed(food.id)}
+                            className={`text-6xl p-4 cursor-pointer rounded-xl transition-all ${fed.includes(food.id) ? 'opacity-30 scale-75' : 'hover:scale-110 animate-bounce'}`}>
+                            {food.icon}
+                        </div>
+                        ))}
+                    </div>
+                    <div className="text-8xl transition-transform duration-300">
+                        {fed.length === foods.length ? '😋' : '👦'}
+                    </div>
+                    <p className="mt-4 text-amber-600 font-bold text-xl">{fed.length === foods.length ? '吃飽了！準備上學！' : '小阿力還餓餓的...'}</p>
+                </div>
+            );
+        };
+
+        const Level2 = ({ onComplete }) => {
+            const birds = [{ id: 1, icon: '🐦', name: '黑鶇' }, { id: 2, icon: '🕊️', name: '鴿子' }, { id: 3, icon: '🦅', name: '麻雀' }];
+            const [matched, setMatched] = useState([]);
+            const [selectedBird, setSelectedBird] = useState(null);
+
+            const handleBirdClick = (id) => {
+                SoundEngine.play('click');
+                setSelectedBird(id);
+            };
+            
+            const handleNameClick = (id) => {
+                if (selectedBird === id) {
+                    SoundEngine.play('chime');
+                    setMatched([...matched, id]);
+                    setSelectedBird(null);
+                } else if (selectedBird) {
+                    SoundEngine.play('error');
+                    setSelectedBird(null);
+                }
+            };
+
+            useEffect(() => { 
+                if (matched.length === birds.length) {
+                    SoundEngine.play('success');
+                    setTimeout(onComplete, 1200); 
+                }
+            }, [matched.length, birds.length, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center w-full">
+                    <Title>關卡 2：小鳥好朋友</Title>
+                    <Instruction>先點擊小鳥，再點擊牠的名字連線配對！</Instruction>
+                    <div className="flex justify-around w-full max-w-md mb-8">
+                        <div className="flex flex-col gap-4">
+                        {birds.map(b => (
+                            <button key={`b-${b.id}`} onClick={() => handleBirdClick(b.id)} disabled={matched.includes(b.id)}
+                            className={`text-5xl p-2 rounded-lg transition-transform ${matched.includes(b.id) ? 'opacity-50' : selectedBird === b.id ? 'bg-amber-200 ring-4 ring-amber-400 scale-110' : 'bg-white hover:bg-amber-100 hover:scale-105'}`}>
+                            {b.icon}
+                            </button>
+                        ))}
+                        </div>
+                        <div className="flex flex-col gap-4">
+                        {[...birds].reverse().map(b => (
+                            <button key={`n-${b.id}`} onClick={() => handleNameClick(b.id)} disabled={matched.includes(b.id)}
+                            className={`text-xl p-4 font-bold rounded-lg transition-colors ${matched.includes(b.id) ? 'bg-green-400 text-white' : 'bg-white hover:bg-blue-100 shadow active:bg-blue-200'}`}>
+                            {b.name}
+                            </button>
+                        ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Level3 = ({ onComplete }) => {
+            const [found, setFound] = useState(false);
+            
+            const handleFind = () => {
+                if(!found) {
+                    SoundEngine.play('success');
+                    setFound(true);
+                    setTimeout(onComplete, 1500);
+                }
+            };
+
+            const handleWrong = () => {
+                if(!found) SoundEngine.play('click');
+            };
+
+            return (
+                <div className="flex flex-col items-center">
+                    <Title>關卡 3：拯救小麻雀</Title>
+                    <Instruction>花園裡有一隻好小、好可憐的新來小麻雀被欺負了，請幫忙找出牠！</Instruction>
+                    <div className="grid grid-cols-4 gap-4 bg-green-100 p-6 rounded-2xl relative w-full max-w-md">
+                        {Array.from({ length: 15 }).map((_, i) => (
+                        <div key={i} onClick={handleWrong} className="text-5xl hover:scale-110 cursor-pointer transition-transform text-center">🐦</div>
+                        ))}
+                        <div onClick={handleFind} className={`text-4xl absolute bottom-8 left-1/3 cursor-pointer transition-transform ${found ? 'scale-150 animate-bounce z-10' : 'hover:scale-110'}`}>
+                        {found ? '💖🐥💖' : '🐥'}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Level4 = ({ onComplete }) => {
+            const steps = [
+                { id: 1, icon: '📦', name: '鞋盒' },
+                { id: 2, icon: '☁️', name: '棉花' },
+                { id: 3, icon: '💧', name: '水' },
+                { id: 4, icon: '🍞', name: '麵包' }
+            ];
+            const [currentStep, setCurrentStep] = useState(0);
+
+            const handleClick = (index) => {
+                if (index === currentStep) {
+                    SoundEngine.play('click');
+                    setCurrentStep(prev => prev + 1);
+                } else if (index > currentStep) {
+                    SoundEngine.play('error');
+                }
+            };
+
+            useEffect(() => { 
+                if (currentStep === steps.length) {
+                    SoundEngine.play('success');
+                    setTimeout(onComplete, 1200); 
+                }
+            }, [currentStep, steps.length, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center">
+                    <Title>關卡 4：溫暖的鞋盒床</Title>
+                    <Instruction>請依照順序點擊物品，幫小麻雀做一個舒服的窩：鞋盒 ➔ 棉花 ➔ 水 ➔ 麵包</Instruction>
+                    <div className="flex flex-wrap justify-center gap-4 mb-8 w-full max-w-md">
+                        {steps.map((step, idx) => (
+                        <button key={step.id} onClick={() => handleClick(idx)}
+                            className={`text-5xl p-4 rounded-xl transition-all ${idx < currentStep ? 'opacity-30 cursor-default' : idx === currentStep ? 'animate-pulse bg-amber-100 ring-2 ring-amber-400 hover:scale-110' : 'bg-white hover:bg-slate-50'}`}>
+                            {step.icon}
+                        </button>
+                        ))}
+                    </div>
+                    <div className="text-6xl h-24 flex items-center justify-center bg-amber-50 w-full max-w-sm rounded-xl shadow-inner relative overflow-hidden">
+                        {currentStep > 0 && <span className="absolute">📦</span>}
+                        {currentStep > 1 && <span className="absolute -ml-10 mt-4 text-4xl z-10">☁️</span>}
+                        {currentStep > 2 && <span className="absolute -ml-4 text-3xl z-20">💧</span>}
+                        {currentStep > 3 && <span className="absolute ml-8 text-4xl z-20">🍞</span>}
+                        {currentStep === 4 && <span className="absolute ml-6 animate-bounce z-30">🐥</span>}
+                    </div>
+                </div>
+            );
+        };
+
+        const Level5 = ({ onComplete }) => {
+            const items = [{ id: 1, icon: '👕' }, { id: 2, icon: '🎒' }, { id: 3, icon: '✏️' }, { id: 4, icon: '👟' }];
+            const [labeled, setLabeled] = useState([]);
+            const [labelActive, setLabelActive] = useState(false);
+
+            const activateLabel = () => {
+                SoundEngine.play('click');
+                setLabelActive(true);
+            }
+
+            const applyLabel = (id) => {
+                if (labelActive && !labeled.includes(id)) {
+                    SoundEngine.play('chime');
+                    setLabeled([...labeled, id]);
+                    setLabelActive(false); 
+                } else if (!labelActive && !labeled.includes(id)) {
+                    SoundEngine.play('error');
+                }
+            };
+
+            useEffect(() => { 
+                if (labeled.length === items.length) {
+                    SoundEngine.play('success');
+                    setTimeout(onComplete, 1200); 
+                }
+            }, [labeled.length, items.length, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center w-full">
+                    <Title>關卡 5：準備學用品</Title>
+                    <Instruction>先點擊上方的「姓名貼」，再點擊下方的物品貼上去！</Instruction>
+                    
+                    <button onClick={activateLabel}
+                        className={`mb-8 px-6 py-2 rounded-full font-bold text-lg border-4 transition-transform ${labelActive ? 'bg-amber-400 border-amber-600 scale-110 shadow-lg' : 'bg-white border-dashed border-gray-400 hover:bg-gray-50 active:scale-95'}`}>
+                        🏷️ 小阿力 (點我拿貼紙)
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-6 w-full max-w-sm">
+                        {items.map(item => (
+                        <div key={item.id} onClick={() => applyLabel(item.id)}
+                            className={`relative text-6xl p-6 bg-white rounded-2xl shadow-sm cursor-pointer hover:bg-blue-50 flex items-center justify-center transition-transform ${labelActive && !labeled.includes(item.id) ? 'hover:scale-105 ring-2 ring-blue-200' : ''}`}>
+                            {item.icon}
+                            {labeled.includes(item.id) && (
+                            <span className="absolute bottom-2 right-2 text-sm bg-amber-200 px-2 rounded font-bold border border-amber-400 rotate-[-10deg] animate-pulse">小阿力</span>
+                            )}
+                        </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const Level6 = ({ onComplete }) => {
+            const [position, setPosition] = useState(0);
+            const totalSteps = 5;
+
+            const fly = () => {
+                if (position < totalSteps) {
+                    SoundEngine.play('fly');
+                    setPosition(p => p + 1);
+                }
+            };
+
+            useEffect(() => { 
+                if (position === totalSteps) {
+                    SoundEngine.play('success');
+                    setTimeout(onComplete, 1500); 
+                }
+            }, [position, totalSteps, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center w-full h-80 relative overflow-hidden bg-sky-200 rounded-2xl border-4 border-white shadow-lg">
+                    <Title>關卡 6：飛向廣大世界</Title>
+                    <Instruction>小麻雀病好了！連續點擊雲朵，引導牠飛向天空！</Instruction>
+                    
+                    <div onClick={fly} className="absolute inset-0 cursor-pointer flex items-center justify-center z-10">
+                        {position < totalSteps && <span className="text-3xl md:text-4xl animate-pulse bg-white/70 px-6 py-3 rounded-full pointer-events-none text-slate-800 font-bold shadow-sm">點擊這裡!</span>}
+                    </div>
+
+                    <div 
+                        className="absolute transition-all duration-300 ease-in-out text-6xl"
+                        style={{ 
+                        bottom: `${10 + position * 15}%`, 
+                        left: `${10 + position * 15}%`,
+                        transform: `rotate(-${position * 5}deg)`
+                        }}
+                    >
+                        🐥
+                    </div>
+                    
+                    <div className="absolute top-10 right-10 text-6xl opacity-80 pointer-events-none">☁️</div>
+                    <div className="absolute top-40 left-10 text-5xl opacity-80 pointer-events-none">☁️</div>
+                    <div className="absolute bottom-10 right-20 text-7xl opacity-80 pointer-events-none">☁️</div>
+                </div>
+            );
+        };
+
+        const Level7 = ({ onComplete }) => {
+            const locations = [
+                { id: 1, icon: '🧥', name: '掛外套處' },
+                { id: 2, icon: '🚽', name: '廁所' },
+                { id: 3, icon: '🚰', name: '洗手臺' },
+                { id: 4, icon: '🎨', name: '畫畫區' }
+            ];
+            const [visited, setVisited] = useState([]);
+            const targetLocation = locations.find(l => !visited.includes(l.id));
+
+            const visit = (id) => {
+                if (targetLocation && id === targetLocation.id) {
+                    SoundEngine.play('success');
+                    setVisited([...visited, id]);
+                } else if (targetLocation && !visited.includes(id)) {
+                    SoundEngine.play('error');
+                }
+            };
+
+            useEffect(() => { 
+                if (visited.length === locations.length) setTimeout(onComplete, 1200); 
+            }, [visited.length, locations.length, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center w-full">
+                    <Title>關卡 7：校園大探索</Title>
+                    <Instruction>
+                        梅老師帶大家認識環境！<br/>
+                        請找出並點擊：<span className="font-bold text-amber-600 text-2xl">{targetLocation ? targetLocation.name : '全部都找到了！'}</span>
+                    </Instruction>
+                    <div className="grid grid-cols-2 gap-4 bg-green-50 p-6 rounded-2xl w-full max-w-md">
+                        {locations.map(loc => (
+                        <button key={loc.id} onClick={() => visit(loc.id)} disabled={visited.includes(loc.id)}
+                            className={`text-6xl p-6 rounded-xl border-4 flex flex-col items-center justify-center transition-all 
+                            ${visited.includes(loc.id) ? 'bg-green-200 border-green-400 opacity-50' : 'bg-white border-transparent hover:shadow-lg hover:-translate-y-1 active:scale-95'}`}>
+                            {loc.icon}
+                            {visited.includes(loc.id) && <span className="text-xl mt-2 font-bold text-green-700">✅</span>}
+                        </button>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const Level8 = ({ onComplete }) => {
+            const [bookFound, setBookFound] = useState(false);
+            const [friendFound, setFriendFound] = useState(false);
+
+            const handleBook = () => {
+                SoundEngine.play('chime');
+                setBookFound(true);
+            }
+
+            const handleFriend = () => {
+                SoundEngine.play('success');
+                setFriendFound(true);
+            }
+
+            useEffect(() => { 
+                if (bookFound && friendFound) setTimeout(onComplete, 1500); 
+            }, [bookFound, friendFound, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center">
+                    <Title>關卡 8：圖書角的相遇</Title>
+                    <Instruction>
+                        {!bookFound ? '在圖書角找一本關於「小鳥」的大書 (點擊書本)' : '跟旁邊的小男孩一起看書交朋友！ (點擊小男孩)'}
+                    </Instruction>
+                    
+                    <div className="flex gap-12 items-end mt-8 h-48">
+                        <div className="flex flex-col items-center">
+                        <button onClick={handleBook} disabled={bookFound}
+                            className={`text-7xl transition-transform ${bookFound ? 'scale-125' : 'hover:scale-110 animate-pulse active:scale-95'}`}>
+                            {bookFound ? '📖' : '📘'} 
+                        </button>
+                        {bookFound && <span className="mt-2 text-sm font-bold text-amber-700">小鳥的書</span>}
+                        </div>
+                        
+                        {bookFound && (
+                        <button onClick={handleFriend} disabled={friendFound}
+                            className={`text-7xl transition-transform ${friendFound ? 'scale-125' : 'hover:scale-110 animate-bounce active:scale-95'}`}>
+                            👦
+                        </button>
+                        )}
+                    </div>
+                    {friendFound && <p className="mt-8 text-2xl font-bold text-green-600 animate-pulse">交到新朋友了！</p>}
+                </div>
+            );
+        };
+
+        const Level9 = ({ onComplete }) => {
+            const pairs = [
+                { kidId: 'k1', kidName: '黛萍', kidIcon: '👧', petId: 'p1', petIcon: '🐶' },
+                { kidId: 'k2', kidName: '凱兒', kidIcon: '👦', petId: 'p2', petIcon: '🐱' },
+                { kidId: 'k3', kidName: '小麗', kidIcon: '👧🏽', petId: 'p3', petIcon: '🐛' },
+            ];
+            const [matched, setMatched] = useState([]);
+            const [selectedKid, setSelectedKid] = useState(null);
+
+            const handleKidClick = (kidId) => {
+                SoundEngine.play('click');
+                setSelectedKid(kidId);
+            }
+            
+            const handlePetClick = (petId) => {
+                if (selectedKid && pairs.find(p => p.kidId === selectedKid && p.petId === petId)) {
+                    SoundEngine.play('chime');
+                    setMatched([...matched, selectedKid]);
+                    setSelectedKid(null);
+                } else if (selectedKid) {
+                    SoundEngine.play('error');
+                    setSelectedKid(null); 
+                } else {
+                    SoundEngine.play('error');
+                }
+            };
+
+            useEffect(() => { 
+                if (matched.length === pairs.length) {
+                    SoundEngine.play('success');
+                    setTimeout(onComplete, 1200); 
+                }
+            }, [matched.length, pairs.length, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center w-full">
+                    <Title>關卡 9：寵物分享會</Title>
+                    <Instruction>同學分享了寵物！先點擊同學，再點擊對應的寵物。<br/><span className="text-sm">(黛萍-狗, 凱兒-貓, 小麗-蟲)</span></Instruction>
+                    
+                    <div className="flex justify-between w-full max-w-md bg-white p-6 rounded-2xl shadow-sm">
+                        <div className="flex flex-col gap-6 items-center">
+                        {pairs.map(p => (
+                            <button key={p.kidId} onClick={() => handleKidClick(p.kidId)} disabled={matched.includes(p.kidId)}
+                            className={`flex flex-col items-center p-2 rounded-xl border-4 transition-transform ${matched.includes(p.kidId) ? 'opacity-50 border-transparent' : selectedKid === p.kidId ? 'border-amber-400 bg-amber-50 scale-110' : 'border-transparent hover:bg-slate-100 hover:scale-105'}`}>
+                            <span className="text-5xl">{p.kidIcon}</span>
+                            <span className="font-bold">{p.kidName}</span>
+                            </button>
+                        ))}
+                        </div>
+                        
+                        <div className="flex flex-col gap-6 items-center justify-center">
+                        {[pairs[2], pairs[0], pairs[1]].map(p => (
+                            <button key={p.petId} onClick={() => handlePetClick(p.petId)} disabled={matched.includes(p.kidId)}
+                            className={`text-5xl p-4 bg-sky-50 rounded-full shadow transition-transform ${matched.includes(p.kidId) ? 'opacity-50' : 'hover:bg-sky-100 hover:scale-110 active:scale-95'}`}>
+                            {p.petIcon}
+                            </button>
+                        ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Level10 = ({ onComplete }) => {
+            const [claps, setClaps] = useState(0);
+            const targetClaps = 15;
+
+            const handleClap = () => {
+                if (claps < targetClaps) {
+                    SoundEngine.play('clap');
+                    setClaps(c => c + 1);
+                }
+            };
+
+            useEffect(() => { 
+                if (claps >= targetClaps) {
+                    SoundEngine.play('success');
+                    setTimeout(onComplete, 1500); 
+                }
+            }, [claps, targetClaps, onComplete]);
+
+            return (
+                <div className="flex flex-col items-center w-full">
+                    <Title>關卡 10：勇敢的分享</Title>
+                    <Instruction>小阿力勇敢地上臺分享救小鳥的故事！請連續快速點擊按鈕，給他熱烈的掌聲！</Instruction>
+                    
+                    <div className="w-full max-w-md bg-gray-200 rounded-full h-6 mb-8 overflow-hidden">
+                        <div className="bg-amber-500 h-6 transition-all duration-100" style={{ width: `${(claps / targetClaps) * 100}%` }}></div>
+                    </div>
+
+                    <button onClick={handleClap} disabled={claps >= targetClaps}
+                        className={`text-8xl transition-transform active:scale-75 ${claps >= targetClaps ? 'animate-bounce' : 'hover:scale-110'}`}>
+                        👏
+                    </button>
+                    
+                    <p className="mt-6 text-2xl font-bold text-amber-600 min-h-[2rem] text-center">
+                        {claps >= targetClaps ? '太棒了！大家都喜歡小阿力的故事！' : '加油！繼續拍手！'}
+                    </p>
+                </div>
+            );
+        };
+
+        function App() {
+            const [level, setLevel] = useState(0); 
+            const [showTransition, setShowTransition] = useState(false);
+
+            const startGame = () => {
+                SoundEngine.init();
+                SoundEngine.play('chime');
+                nextLevel();
+            };
+
+            const nextLevel = () => {
+                setShowTransition(true);
+                setTimeout(() => {
+                    setLevel(l => {
+                        const next = l + 1;
+                        if(next === 11) {
+                            setTimeout(() => SoundEngine.play('fanfare'), 300);
+                        }
+                        return next;
+                    });
+                    setShowTransition(false);
+                }, 800);
+            };
+
+            const resetGame = () => {
+                SoundEngine.play('click');
+                setLevel(0);
+            }
+
+            const renderLevel = () => {
+                switch (level) {
+                case 0:
+                    return (
+                    <div className="text-center flex flex-col items-center">
+                        <div className="text-8xl mb-6">🏫👦🐥</div>
+                        <h1 className="text-4xl md:text-5xl font-extrabold text-amber-800 mb-4 drop-shadow-md">小阿力的大學校</h1>
+                        <p className="text-xl text-amber-700 mb-8 font-medium">一年級新生互動闖關遊戲</p>
+                        <button
+                            onClick={startGame}
+                            className="bg-amber-500 text-white hover:bg-amber-600 px-8 py-4 rounded-full font-bold text-2xl transition-transform transform hover:scale-105 active:scale-95 shadow-md"
+                        >
+                            開始上學囉！ 🚀
+                        </button>
+                    </div>
+                    );
+                case 1: return <Level1 onComplete={nextLevel} />;
+                case 2: return <Level2 onComplete={nextLevel} />;
+                case 3: return <Level3 onComplete={nextLevel} />;
+                case 4: return <Level4 onComplete={nextLevel} />;
+                case 5: return <Level5 onComplete={nextLevel} />;
+                case 6: return <Level6 onComplete={nextLevel} />;
+                case 7: return <Level7 onComplete={nextLevel} />;
+                case 8: return <Level8 onComplete={nextLevel} />;
+                case 9: return <Level9 onComplete={nextLevel} />;
+                case 10: return <Level10 onComplete={nextLevel} />;
+                case 11:
+                    return (
+                    <div className="text-center flex flex-col items-center">
+                        <div className="text-8xl mb-6 animate-bounce">🎉🎓🎊</div>
+                        <h1 className="text-4xl font-extrabold text-green-700 mb-4">恭喜過關！</h1>
+                        <p className="text-xl text-slate-700 mb-8 max-w-md">小阿力不再害怕了，他像小鳥一樣自由自在，在學校交了好多新朋友！你也是個勇敢的一年級新生喔！</p>
+                        <Button onClick={resetGame}>再玩一次 🔄</Button>
+                    </div>
+                    );
+                default: return null;
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-[#fdfaf6] flex items-center justify-center p-4 md:p-8 font-sans selection:bg-amber-200">
+                    <div className="w-full max-w-3xl bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] rounded-3xl shadow-xl overflow-hidden border-4 border-amber-200 relative">
+                        
+                        {/* Progress Bar */}
+                        {level > 0 && level <= 10 && (
+                        <div className="bg-amber-100 p-3 flex items-center justify-between border-b-2 border-amber-200 px-6">
+                            <span className="font-bold text-amber-800 text-lg">闖關進度</span>
+                            <div className="flex gap-1 md:gap-2">
+                            {Array.from({ length: 10 }).map((_, i) => (
+                                <div key={i} className={`h-3 w-4 md:w-8 rounded-full transition-colors duration-500 ${i < level ? 'bg-amber-500' : 'bg-white'}`}></div>
+                            ))}
+                            </div>
+                        </div>
+                        )}
+
+                        {/* Main Content Area */}
+                        <div className="p-6 md:p-12 min-h-[500px] flex items-center justify-center relative">
+                        
+                        {/* Transition Overlay */}
+                        <div className={`absolute inset-0 bg-white z-50 flex items-center justify-center transition-opacity duration-500 ${showTransition ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}>
+                            <div className="text-6xl animate-spin">⭐</div>
+                        </div>
+
+                        {renderLevel()}
+                        
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
